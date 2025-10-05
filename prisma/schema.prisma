@@ -1,0 +1,182 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  CAISSIER
+  EMPLOYEE
+}
+
+enum ContractType {
+  JOURNALIER
+  FIXE
+  HONORAIRE
+}
+
+enum AttendanceType {
+  PRESENCE
+  ABSENCE_JUSTIFIEE
+  ABSENCE_INJUSTIFIEE
+  CONGE
+  MALADIE
+}
+
+enum PayRunStatus {
+  BROUILLON
+  APPROUVE
+  CLOTURE
+}
+
+enum PayslipStatus {
+  EN_ATTENTE
+  PAYE
+  PARTIEL
+}
+
+enum PaymentMethod {
+  ESPECES
+  VIREMENT
+  ORANGE_MONEY
+  WAVE
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  role      UserRole
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Company {
+  id        String    @id @default(cuid())
+  name      String
+  address   String?
+  phone     String?
+  email     String?
+  logo      String?
+  color     String?   @default("#f97316") // Couleur par défaut orange
+  users     User[]
+  employees Employee[]
+  payRuns   PayRun[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("companies")
+}
+
+model Employee {
+  id           String       @id @default(cuid())
+  firstName    String
+  lastName     String
+  position     String
+  contractType ContractType
+  rate         Float // Taux horaire pour honoraires, taux journalier pour journaliers, salaire mensuel pour fixe
+  bankDetails  String?
+  isActive     Boolean      @default(true)
+  companyId    String
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payslips     Payslip[]
+  attendances  Attendance[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@map("employees")
+}
+
+model PayRun {
+  id          String       @id @default(cuid())
+  name        String? // Nom descriptif du cycle (ex: "Septembre 2024")
+  period      String? // Ancien champ pour compatibilité (sera migré)
+  startDate   DateTime? // Date de début du cycle
+  endDate     DateTime? // Date de fin du cycle
+  status      PayRunStatus @default(BROUILLON)
+  companyId   String
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  payslips    Payslip[]
+  attendances Attendance[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("pay_runs")
+}
+
+model Payslip {
+  id          String           @id @default(cuid())
+  employeeId  String
+  employee    Employee         @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  payRunId    String
+  payRun      PayRun           @relation(fields: [payRunId], references: [id], onDelete: Cascade)
+  gross       Float
+  deductions  Float            @default(0)
+  net         Float
+  status      PayslipStatus    @default(EN_ATTENTE)
+  payments    Payment[]
+  details     PayslipDetail[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@map("payslips")
+}
+
+model Payment {
+  id         String        @id @default(cuid())
+  payslipId  String
+  payslip    Payslip       @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+  amount     Float
+  method     PaymentMethod
+  date       DateTime      @default(now())
+  receiptPdf String? // URL or path to PDF
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@map("payments")
+}
+
+model Attendance {
+  id         String         @id @default(cuid())
+  employeeId String
+  employee   Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  payRunId   String
+  payRun     PayRun         @relation(fields: [payRunId], references: [id], onDelete: Cascade)
+  date       DateTime // Date du pointage
+  type       AttendanceType // Type de présence/absence
+  hours      Float? // Nombre d'heures travaillées (pour honoraires)
+  isPresent  Boolean        @default(false) // Présent ou absent (pour journaliers)
+  notes      String? // Notes supplémentaires
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@unique([employeeId, date])
+  @@map("attendances")
+}
+
+model PayslipDetail {
+  id                String   @id @default(cuid())
+  payslipId         String
+  payslip           Payslip  @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+  description       String // Description de la ligne (ex: "Salaire de base", "Jours travaillés", etc.)
+  quantity          Float? // Quantité (jours, heures)
+  unitPrice         Float? // Prix unitaire
+  amount            Float // Montant calculé
+  type              String // Type de ligne (base_salary, worked_days, overtime, deduction, etc.)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("payslip_details")
+}
