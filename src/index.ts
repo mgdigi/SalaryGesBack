@@ -6,6 +6,9 @@ import employeeRoutes from "./routes/employee";
 import payRunRoutes from "./routes/payRun";
 import paymentRoutes from "./routes/payment";
 import attendanceRoutes from "./routes/attendance";
+import qrCodeRoutes from "./routes/qrCode";
+import leaveRoutes from "./routes/leave";
+import absenceAutomationRoutes from "./routes/absenceAutomation";
 
 const app = express();
 
@@ -18,6 +21,9 @@ app.use("/api/employees", employeeRoutes);
 app.use("/api/payruns", payRunRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/attendances", attendanceRoutes);
+app.use("/api/qrcodes", qrCodeRoutes);
+app.use("/api/leaves", leaveRoutes);
+app.use("/api/absence-automation", absenceAutomationRoutes);
 
 app.get("/", (req: Request, res: Response) => {
   res.send("🚀 Serveur Express + TypeScript prêt !");

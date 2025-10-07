@@ -31,6 +31,22 @@ enum AttendanceType {
   MALADIE
 }
 
+enum LeaveType {
+  ANNUEL
+  MALADIE
+  EXCEPTIONNEL
+  MATERNITE
+  PATERNITE
+  SANS_SOLDE
+}
+
+enum LeaveStatus {
+  EN_ATTENTE
+  APPROUVEE
+  REFUSEE
+  ANNULEE
+}
+
 enum PayRunStatus {
   BROUILLON
   APPROUVE
@@ -88,11 +104,14 @@ model Employee {
   contractType ContractType
   rate         Float // Taux horaire pour honoraires, taux journalier pour journaliers, salaire mensuel pour fixe
   bankDetails  String?
+  qrCodeId     String? @unique // ID du QR code actif
+  qrCodes      QRCode[]
   isActive     Boolean      @default(true)
   companyId    String
   company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   payslips     Payslip[]
   attendances  Attendance[]
+  leaves       Leave[]
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
@@ -179,4 +198,34 @@ model PayslipDetail {
   updatedAt         DateTime @updatedAt
 
   @@map("payslip_details")
+}
+
+model Leave {
+  id          String      @id @default(cuid())
+  employeeId  String
+  employee    Employee    @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  type        LeaveType
+  status      LeaveStatus @default(EN_ATTENTE)
+  startDate   DateTime
+  endDate     DateTime
+  reason      String? // Motif de la demande
+  notes       String? // Notes de l'administrateur
+  approvedBy  String? // ID de l'utilisateur qui a approuvé
+  approvedAt  DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@map("leaves")
+}
+
+model QRCode {
+  id         String   @id @default(cuid())
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  data       String   @db.Text // Données JSON du QR code
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("qr_codes")
 }

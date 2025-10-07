@@ -1,5 +1,6 @@
 import { PrismaClient, ContractType } from '@prisma/client';
 import { AttendanceService } from './attendanceService';
+import { LeaveService } from './leaveService';
 
 const prisma = new PrismaClient();
 
@@ -27,6 +28,9 @@ export class SalaryCalculationService {
     // Récupérer les statistiques d'assiduité
     const attendanceStats = await AttendanceService.getAttendanceStats(employeeId, payRunId);
 
+    // Récupérer les congés approuvés pendant cette période
+    const approvedLeaves = await this.getApprovedLeavesInPeriod(employeeId, payRun);
+
     let grossSalary = 0;
     let details: Array<{
       description: string;
@@ -38,15 +42,15 @@ export class SalaryCalculationService {
 
     switch (employee.contractType) {
       case ContractType.FIXE:
-        grossSalary = await this.calculateFixedContractSalary(employee, payRun, attendanceStats, details);
+        grossSalary = await this.calculateFixedContractSalary(employee, payRun, attendanceStats, details, approvedLeaves);
         break;
 
       case ContractType.JOURNALIER:
-        grossSalary = await this.calculateDailyContractSalary(employee, payRun, attendanceStats, details);
+        grossSalary = await this.calculateDailyContractSalary(employee, payRun, attendanceStats, details, approvedLeaves);
         break;
 
       case ContractType.HONORAIRE:
-        grossSalary = await this.calculateHourlyContractSalary(employee, payRun, attendanceStats, details);
+        grossSalary = await this.calculateHourlyContractSalary(employee, payRun, attendanceStats, details, approvedLeaves);
         break;
 
       default:
@@ -68,7 +72,8 @@ export class SalaryCalculationService {
     employee: any,
     payRun: any,
     attendanceStats: any,
-    details: any[]
+    details: any[],
+    approvedLeaves: any[] = []
   ) {
     const monthlyRate = employee.rate;
     const totalDays = attendanceStats.totalDays;
@@ -104,20 +109,39 @@ export class SalaryCalculationService {
     employee: any,
     payRun: any,
     attendanceStats: any,
-    details: any[]
+    details: any[],
+    approvedLeaves: any[] = []
   ) {
     const dailyRate = employee.rate;
-    const presentDays = attendanceStats.presentDays;
+    let totalPaidDays = attendanceStats.presentDays;
 
-    const totalSalary = presentDays * dailyRate;
+    // Calculer les jours de congé payés
+    let totalLeaveDays = 0;
+    for (const leave of approvedLeaves) {
+      const leaveDays = this.calculateLeaveDaysInPeriod(leave, payRun);
+      totalLeaveDays += leaveDays;
+      totalPaidDays += leaveDays;
+    }
+
+    const totalSalary = totalPaidDays * dailyRate;
 
     details.push({
-      description: 'Salaire journalier',
-      quantity: presentDays,
+      description: 'Jours travaillés',
+      quantity: attendanceStats.presentDays,
       unitPrice: dailyRate,
-      amount: totalSalary,
+      amount: attendanceStats.presentDays * dailyRate,
       type: 'worked_days'
     });
+
+    if (totalLeaveDays > 0) {
+      details.push({
+        description: `Congés payés (${totalLeaveDays} jours)`,
+        quantity: totalLeaveDays,
+        unitPrice: dailyRate,
+        amount: totalLeaveDays * dailyRate,
+        type: 'paid_leave'
+      });
+    }
 
     if (attendanceStats.absentJustified > 0) {
       details.push({
@@ -146,7 +170,8 @@ export class SalaryCalculationService {
     employee: any,
     payRun: any,
     attendanceStats: any,
-    details: any[]
+    details: any[],
+    approvedLeaves: any[] = []
   ) {
     const hourlyRate = employee.rate;
     const totalHours = attendanceStats.totalHours;
@@ -303,5 +328,67 @@ export class SalaryCalculationService {
     }
 
     return payslip;
+  }
+
+  /**
+   * Récupère les congés approuvés pendant la période du cycle de paie
+   */
+  private static async getApprovedLeavesInPeriod(employeeId: string, payRun: any) {
+    if (!payRun.startDate || !payRun.endDate) {
+      return [];
+    }
+
+    const leaves = await prisma.leave.findMany({
+      where: {
+        employeeId,
+        status: 'APPROUVEE',
+        OR: [
+          {
+            AND: [
+              { startDate: { lte: payRun.startDate } },
+              { endDate: { gte: payRun.startDate } }
+            ]
+          },
+          {
+            AND: [
+              { startDate: { lte: payRun.endDate } },
+              { endDate: { gte: payRun.endDate } }
+            ]
+          },
+          {
+            AND: [
+              { startDate: { gte: payRun.startDate } },
+              { endDate: { lte: payRun.endDate } }
+            ]
+          }
+        ]
+      }
+    });
+
+    return leaves;
+  }
+
+  /**
+   * Calcule le nombre de jours de congé dans la période
+   */
+  private static calculateLeaveDaysInPeriod(leave: any, payRun: any): number {
+    const leaveStart = new Date(Math.max(new Date(leave.startDate).getTime(), new Date(payRun.startDate).getTime()));
+    const leaveEnd = new Date(Math.min(new Date(leave.endDate).getTime(), new Date(payRun.endDate).getTime()));
+
+    const diffTime = Math.abs(leaveEnd.getTime() - leaveStart.getTime());
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
+
+    // Compter seulement les jours ouvrés
+    let workingDays = 0;
+    const currentDate = new Date(leaveStart);
+    for (let i = 0; i < diffDays; i++) {
+      const dayOfWeek = currentDate.getDay();
+      if (dayOfWeek >= 1 && dayOfWeek <= 5) { // Lundi à vendredi
+        workingDays++;
+      }
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+
+    return workingDays;
   }
 }
