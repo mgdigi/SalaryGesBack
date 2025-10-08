@@ -9,6 +9,7 @@ import attendanceRoutes from "./routes/attendance";
 import qrCodeRoutes from "./routes/qrCode";
 import leaveRoutes from "./routes/leave";
 import absenceAutomationRoutes from "./routes/absenceAutomation";
+import superAdminStatsRoutes from "./routes/superAdminStats";
 
 const app = express();
 
@@ -24,6 +25,7 @@ app.use("/api/attendances", attendanceRoutes);
 app.use("/api/qrcodes", qrCodeRoutes);
 app.use("/api/leaves", leaveRoutes);
 app.use("/api/absence-automation", absenceAutomationRoutes);
+app.use("/api/super-admin/stats", superAdminStatsRoutes);
 
 app.get("/", (req: Request, res: Response) => {
   res.send("🚀 Serveur Express + TypeScript prêt !");

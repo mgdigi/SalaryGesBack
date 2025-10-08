@@ -1,13 +1,17 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import { AttendanceService } from '../service/attendanceService';
+import { QRCodeService } from '../service/qrCodeService';
+
+// Import du type AttendanceType depuis le service
+const { AttendanceType } = require('../service/attendanceService');
 
 export class AttendanceController {
   static async createAttendance(req: AuthRequest, res: Response) {
     try {
       const attendanceData = {
         ...req.body,
-        employeeId: req.body.employeeId || req.user?.id // Si c'est un employé qui s'enregistre lui-même
+        employeeId: req.body.employeeId || req.user?.id 
       };
 
       const attendance = await AttendanceService.createAttendance(attendanceData);
@@ -147,6 +151,57 @@ export class AttendanceController {
       });
     } catch (error: any) {
       console.error('Erreur lors de la génération des pointages par défaut:', error);
+      res.status(500).json({ error: error.message });
+    }
+  }
+
+  static async markAttendanceWithQR(req: AuthRequest, res: Response) {
+    try {
+      const { payRunId } = req.params;
+      const { qrData } = req.body;
+
+      if (!payRunId) {
+        return res.status(400).json({ error: 'ID du cycle de paie requis' });
+      }
+
+      if (!qrData) {
+        return res.status(400).json({ error: 'Données QR requises' });
+      }
+
+      // Valider d'abord le QR code
+      const validationResult = await QRCodeService.validateQRCode(qrData);
+
+      if (!validationResult.isValid) {
+        return res.status(400).json({
+          error: 'QR code invalide ou expiré',
+          details: validationResult
+        });
+      }
+
+      // Marquer la présence
+      const attendanceData = {
+        employeeId: validationResult.employeeId,
+        payRunId,
+        date: new Date(), // Date du jour
+        type: AttendanceType.PRESENCE, // Type présence via QR code
+        isPresent: true
+      };
+
+      const attendance = await AttendanceService.createAttendance(attendanceData);
+
+      res.status(201).json({
+        message: 'Présence marquée avec succès via QR code',
+        employee: validationResult.employee,
+        attendance,
+        type: 'AUTO'
+      });
+    } catch (error: any) {
+      console.error('Erreur lors du marquage de présence via QR:', error);
+
+      if (error.message.includes('pointage existe déjà')) {
+        return res.status(409).json({ error: 'Présence déjà marquée pour aujourd\'hui' });
+      }
+
       res.status(500).json({ error: error.message });
     }
   }

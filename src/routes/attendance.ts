@@ -26,4 +26,7 @@ router.delete('/:id', authenticateToken, authorizeRoles(UserRole.ADMIN, UserRole
 
 router.post('/generate-default/:payRunId', authenticateToken, authorizeRoles(UserRole.ADMIN, UserRole.SUPER_ADMIN), AttendanceController.generateDefaultAttendances);
 
+// Route pour le scan QR code
+router.post('/qr-scan/:payRunId', authenticateToken, AttendanceController.markAttendanceWithQR);
+
 export default router;
